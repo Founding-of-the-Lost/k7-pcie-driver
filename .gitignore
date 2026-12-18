@@ -1,0 +1,12 @@
+# build outputs
+out/
+*.sys
+*.exe
+*.cat
+*.dll
+# signing material: never commit
+*.cer
+*.pfx
+*.pvk
+*.p12
+*.spc
