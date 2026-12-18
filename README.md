@@ -133,4 +133,4 @@ The Rust tools in k7-pcie-endpoint `host/` (`mcpu-scan`) use the same IOCTLs, in
 - [mcpu-notes](https://github.com/Founding-of-the-Lost/mcpu-notes): project hub (idea, retrospective, reviews).
 
 ## License
-Not yet chosen.
+MIT, see `LICENSE`. Copyright (c) 2026 Founding-of-the-Lost. Third-party parts keep their own licenses: files adapted from LiteX/LitePCIe/LiteDRAM keep their BSD-2-Clause notices, and anything derived from the UCI handwritten-digits dataset stays under CC BY 4.0 with its attribution. No AMD/Xilinx files are included.
