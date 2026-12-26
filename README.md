@@ -8,12 +8,16 @@ of it. The card can never be told to write anywhere else. It is a plain WDM driv
 and test-signed only.
 
 ## Status
-- **Driver 1.3.8.0 (this source)** was used in hardware on Windows 11 with the 1 GB change-filter image
+- **Driver 1.3.9.0 (this source)** fixes the surprise-removal teardown (see DMA safety). **Hardware-tested 2026-12-24**
+  on Windows 11 with the k7-pcie-endpoint Gen1 x4 image: C11 replays byte-identical, all MMIO and DMA tests pass,
+  a 50x DMA soak passes, device disable/enable (teardown) followed by another DMA test passes, and the System log
+  shows no WHEA or PCI errors. The SCN2 (1 GB change-filter) path was not rerun; it is unchanged from 1.3.8.0.
+- **Driver 1.3.8.0** was used in hardware on Windows 11 with the 1 GB change-filter image
   (SCN2 DMA ring, 2026-12-09): 1000/1000 frames byte-identical, 0 fence violations, no DMA or IOMMU errors in the
   System log.
 - Its **SCN1 path** (the 256 KB DMA buffer used by the k7-pcie-endpoint image) is the code from driver 1.2.1.0,
   which passed all MMIO and DMA tests on 2026-12-08. In 1.3.8.0 that path only changed to use a stored buffer size.
-  **A run of 1.3.8.0 against the SCN1 image is not recorded.** Run the endpoint's `mcpu-scan --dma test` once to confirm.
+  On 2026-12-22, 1.3.8.0 passed the full SCN1 test batch (MMIO and DMA) against the Gen1 x4 endpoint image.
 - Test-signed only. It is not production-signed and is not meant for machines you care about.
 
 ## Hardware and OS
@@ -47,9 +51,10 @@ The card is a bus master, so a bug could let it write anywhere in RAM. The desig
    below 4 GB), enables bus mastering, programs the fence, reads it back, and arms only if everything matches.
 4. **Disarm before free.** On stop and remove, the driver disarms the card and waits (bounded) until
    it is idle, and only then frees the buffer.
-   **Known limitation:** on surprise removal the driver frees the buffer without disarming first, on the assumption
-   that the card is gone. If the card were somehow still active, it could write into freed memory (the fence still
-   confines it to that window). Do not hot-unplug the card; a fix is planned.
+   **Surprise removal (fixed in 1.3.9.0):** up to 1.3.8.0 the driver freed the buffer without disarming first, on the
+   assumption that the card was gone. 1.3.9.0 always attempts the disarm (it stops at once if the card answers
+   0xffffffff) and then clears Bus Master Enable before freeing, so a card that is still running cannot write.
+   The normal disable/enable teardown was hardware-tested; a real surprise removal was not. Do not hot-unplug the card.
 5. **IOMMU (1.3.8.0).** The INF opts the device into Windows DMA remapping (`DMA Management\RemappingSupported`,
    Windows 11 24H2 and later). With an IOMMU the card can reach only memory mapped through the driver's DMA adapter.
 
@@ -123,6 +128,8 @@ The Rust tools in k7-pcie-endpoint `host/` (`mcpu-scan`) use the same IOCTLs, in
   0x440-0x44F refused, bus mastering via config-space IRPs. Hardware-tested with the endpoint image.
 - 1.3.8.0 (v38, 2026-12-08): adds SCN2: a variable-size DMA ring (4 MB down to 64 KB), a disarm that does not depend
   on the DDR3 clock, `DMA_DIRTY` refused on SCN2, and IOMMU remapping opt-in in the INF. A superset of 1.2.1.0.
+- 1.3.9.0 (2026-12-22): teardown always disarms and then clears Bus Master Enable, also on surprise removal.
+  Hardware-tested 2026-12-24 with the Gen1 x4 endpoint image (SCN1 path, disable/enable teardown).
 
 ## Related repositories
 - [k7-pcie-endpoint](https://github.com/Founding-of-the-Lost/k7-pcie-endpoint): the FPGA endpoint (open toolchain) and the Rust host tools.

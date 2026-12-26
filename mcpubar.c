@@ -348,9 +348,24 @@ static NTSTATUS dma_setup(DEV_EXT *x, volatile ULONG *bar, BOOLEAN swap)
     return STATUS_SUCCESS;
 }
 
-/* Disarm the card, wait for idle, then free the buffer. Must be called while the BAR is still mapped. */
+/* Clear Bus Master Enable in the PCI command register so the card cannot start any memory write.
+ * Best effort: during surprise removal the PCI driver may refuse config access, which is fine. */
+static void disable_bus_master(DEV_EXT *x)
+{
+    USHORT cmd = 0;
+    if (NT_SUCCESS(pci_config(x, FALSE, &cmd, 4, sizeof cmd)) && cmd != 0xffffu && (cmd & PCI_ENABLE_BUS_MASTER)) {
+        cmd &= (USHORT)~PCI_ENABLE_BUS_MASTER;
+        (void)pci_config(x, TRUE, &cmd, 4, sizeof cmd);
+    }
+}
+
+/* Disarm the card, wait for idle, then free the buffer. Must be called while the BAR is still mapped.
+ * card_present is a hint only: the disarm is always attempted. card_disarm stops at once when the card
+ * answers 0xffffffff (gone), so this is safe after surprise removal, and it protects the case where the
+ * card is reported removed but is in fact still running. Bus mastering is then switched off as well. */
 static void dma_teardown(DEV_EXT *x, BOOLEAN card_present)
 {
+    UNREFERENCED_PARAMETER(card_present);
     ExAcquireFastMutex(&x->Lock);
     PDMA_ADAPTER a = x->Dma;
     PVOID va = x->DmaVa;
@@ -362,8 +377,10 @@ static void dma_teardown(DEV_EXT *x, BOOLEAN card_present)
     x->DmaArmed = FALSE;
     x->Dma = NULL;
     ExReleaseFastMutex(&x->Lock);
-    if (bar && card_present)
+    if (bar)
         card_disarm(bar, swap, scn2);
+    if (a)
+        disable_bus_master(x);       /* second guard: no memory writes possible even if the disarm was lost */
     if (a) {
         if (va)
             a->DmaOperations->FreeCommonBuffer(a, bytes, bus, va, TRUE);
